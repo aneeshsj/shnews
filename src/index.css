@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Playpen Sans', cursive, system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --app-bg: #FAF9F5;
+  --app-card: #FFFFFF;
+  --app-border: #E8E6DF;
+  --app-primary: #2F6FDE;
+  --app-text: #1C1B1F;
+  --app-text-muted: #79747E;
+}
+
+.dark {
+  --app-bg: #262624;
+  --app-card: #2F2F2D;
+  --app-border: #3D3D3A;
+  --app-primary: #7AA7F5;
+  --app-text: #E6E1E5;
+  --app-text-muted: #938F99;
+}
+
+body {
+  font-family: 'Playpen Sans', cursive, system-ui, -apple-system, sans-serif;
+  background-color: var(--app-bg);
+  color: var(--app-text);
+  overflow-x: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Custom smooth scrollbar for content areas */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 120, 120, 0.2);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 120, 120, 0.35);
+}

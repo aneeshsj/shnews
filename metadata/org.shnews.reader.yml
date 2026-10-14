@@ -1,0 +1,43 @@
+Categories:
+  - Reading
+  - News
+License: GPL-3.0-or-later
+AuthorName: ShNews Contributors
+AuthorWebSite: https://shnews.org
+SourceCode: https://github.com/shnews/shnews
+IssueTracker: https://github.com/shnews/shnews/issues
+Changelog: https://github.com/shnews/shnews/releases
+
+AutoName: ShNews
+Summary: Simple, private, offline RSS reader
+Description: |-
+  ShNews is an open-source, private, offline RSS reader inspired by NewsBlur.
+  Features:
+  * Pure local on-device database storage
+  * Offline reading with automatic full article extraction
+  * Zero accounts, zero tracking, and zero advertising
+  * 33 curated feeds across Tech, News, Economics, Productivity, Sports, and Satire
+  * OPML import and export
+  * Automatic 5-day retention cleanup with Star protection
+  * Android release build with full R8 code shrinking and resource optimization
+
+RepoType: git
+Repo: https://github.com/shnews/shnews.git
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: v1.0.0
+    subdir: android
+    gradle:
+      - yes
+    prebuild:
+      - npm install
+      - npm run build
+      - mkdir -p app/src/main/assets/www
+      - cp -r ../dist/* app/src/main/assets/www/
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0
+CurrentVersionCode: 1

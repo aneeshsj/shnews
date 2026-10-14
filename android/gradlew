@@ -1,0 +1,28 @@
+#!/bin/sh
+
+# Gradle startup script for POSIX systems
+set -e
+
+APP_HOME="$(cd "$(dirname "$0")" >/dev/null 2>&1 && pwd)"
+
+if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    JAVACMD="$JAVA_HOME/bin/java"
+elif [ -d "/opt/android-studio/jbr" ]; then
+    JAVACMD="/opt/android-studio/jbr/bin/java"
+elif [ -d "$HOME/android-studio/jbr" ]; then
+    JAVACMD="$HOME/android-studio/jbr/bin/java"
+elif [ -d "$HOME/.local/share/JetBrains/Toolbox/apps/android-studio/jbr" ]; then
+    JAVACMD="$HOME/.local/share/JetBrains/Toolbox/apps/android-studio/jbr/bin/java"
+else
+    JAVACMD="java"
+fi
+
+WRAPPER_JAR="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+if [ ! -f "$WRAPPER_JAR" ]; then
+    echo "Downloading Gradle Wrapper JAR..."
+    mkdir -p "$APP_HOME/gradle/wrapper"
+    curl -sLo "$WRAPPER_JAR" "https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar" || \
+    wget -qO "$WRAPPER_JAR" "https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar" || true
+fi
+
+exec "$JAVACMD" -jar "$WRAPPER_JAR" "$@"
