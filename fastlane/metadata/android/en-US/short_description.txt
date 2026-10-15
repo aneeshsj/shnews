@@ -1,0 +1,1 @@
+Simple, private, offline RSS reader with full article extraction

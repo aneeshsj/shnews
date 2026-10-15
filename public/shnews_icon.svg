@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="squircle">
+      <rect width="512" height="512" rx="115" />
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="115" fill="#2F6FDE" />
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <!-- Outer Arc -->
+    <path d="M 160 168 A 202 202 0 0 1 362 370" stroke-width="40" />
+    <!-- Inner Arc -->
+    <path d="M 160 262 A 108 108 0 0 1 268 370" stroke-width="40" />
+  </g>
+  <!-- Center Broadcast Dot -->
+  <circle cx="178" cy="352" r="26" fill="#FFFFFF" />
+</svg>

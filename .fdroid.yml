@@ -1,0 +1,53 @@
+# F-Droid repository-level build configuration
+# https://f-droid.org/docs/Build_Metadata_Reference/
+
+Categories:
+  - Reading
+  - News
+  - Internet
+License: GPL-3.0-or-later
+AuthorName: ShNews Contributors
+AuthorWebSite: https://shnews.org
+SourceCode: https://github.com/shnews/shnews
+IssueTracker: https://github.com/shnews/shnews/issues
+Changelog: https://github.com/shnews/shnews/releases
+
+AutoName: ShNews
+Summary: Simple, private, offline RSS reader
+Description: |-
+  ShNews is an open-source, privacy-first, offline RSS/Atom reader.
+  Designed for speed and reader sovereignty, it gives you complete control over your news diet without corporate middlemen, cloud dependencies, or tracking algorithms.
+
+  Features:
+  * Pure local on-device database storage (IndexedDB)
+  * Default clean slate with user-curated feeds
+  * Enforced full article publishing and image loading by default
+  * One-tap "Load Full Article" reader extraction
+  * OPML subscriptions import and export
+  * 5-day retention policy with permanent Star protection
+  * Horizontal swipe navigation between articles
+  * Clean distraction-free typography powered by Playpen Sans
+  * Zero accounts, zero analytics, and zero advertising
+  * Native Android release with R8 code shrinking and resource optimization
+
+RepoType: git
+Repo: https://github.com/shnews/shnews.git
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: v1.0.0
+    subdir: android
+    gradle:
+      - yes
+    prebuild:
+      - npm --version
+      - npm install
+      - npm run build
+      - mkdir -p app/src/main/assets/www
+      - cp -r ../dist/* app/src/main/assets/www/
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0
+CurrentVersionCode: 1

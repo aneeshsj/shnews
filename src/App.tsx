@@ -11,13 +11,13 @@ import {
   RefreshCw,
   Search,
   CheckCheck,
-  Smartphone,
   LogOut,
-  X,
+  Layers,
+  Settings as SettingsIcon,
 } from 'lucide-react';
 import { ArticleEntity, FeedEntity, ScreenType, AppPreferences } from './types';
 import { dbService, getPrefs, savePrefs } from './data/db';
-import { syncAllFeedsInParallel, syncSingleFeed, reloadArticleImages } from './utils/feedFetcher';
+import { syncAllFeedsInParallel, syncSingleFeed, loadFullArticleContent } from './utils/feedFetcher';
 import { TopAppBar } from './components/TopAppBar';
 import { ModalNavigationDrawer } from './components/ModalNavigationDrawer';
 import { ArticleCard } from './components/ArticleCard';
@@ -34,12 +34,13 @@ export default function App() {
   const [currentArticleId, setCurrentArticleId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isFeedModalOpen, setIsFeedModalOpen] = useState(false);
+  const [feedModalInitialTab, setFeedModalInitialTab] = useState<'add' | 'manage'>('add');
 
-  // App Exit confirmation modal state (per requirement: exit if back pressed on landing)
+  // App Exit confirmation modal state
   const [showExitDialog, setShowExitDialog] = useState(false);
   const [isAppExited, setIsAppExited] = useState(false);
 
-  // Data State (Room Database emulation)
+  // Data State
   const [feeds, setFeeds] = useState<FeedEntity[]>([]);
   const [articles, setArticles] = useState<ArticleEntity[]>([]);
   const [prefs, setPrefs] = useState<AppPreferences>(getPrefs());
@@ -48,13 +49,10 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatusText, setSyncStatusText] = useState<string | null>(null);
   const [isAddingFeed, setIsAddingFeed] = useState(false);
-  const [isReloadingArticle, setIsReloadingArticle] = useState(false);
+  const [isLoadingFullArticle, setIsLoadingFullArticle] = useState(false);
 
   // Search/Filter query (ONLY in Starred Screen)
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Device Frame Viewport Toggle (Android Mobile Frame vs Responsive Full-width)
-  const [isAndroidDeviceFrame, setIsAndroidDeviceFrame] = useState(false);
 
   // Determine dark state accurately
   const isDarkMode = useMemo(() => {
@@ -78,7 +76,6 @@ export default function App() {
       root.setAttribute('data-theme', 'light');
     }
 
-    // Media query change listener when system theme is active
     if (prefs.theme === 'system' && window.matchMedia) {
       const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
       const handleChange = () => {
@@ -92,7 +89,7 @@ export default function App() {
     }
   }, [isDarkMode, prefs.theme]);
 
-  // Load Initial Data from Room IndexedDB
+  // Load Data from IndexedDB
   const refreshDatabaseData = useCallback(async () => {
     try {
       await dbService.init();
@@ -124,28 +121,38 @@ export default function App() {
     }
   }, [selectedFeedId]);
 
+  // Open Drawer with Back History Integration
+  const handleOpenDrawer = () => {
+    setIsDrawerOpen(true);
+    try {
+      window.history.pushState({ drawer: true }, '');
+    } catch {}
+  };
+
   // Hardware/Browser Back Button Navigation Integration
   useEffect(() => {
     const handlePopState = () => {
+      if (isDrawerOpen) {
+        setIsDrawerOpen(false);
+        return;
+      }
+      if (isFeedModalOpen) {
+        setIsFeedModalOpen(false);
+        return;
+      }
       if (screen !== 'landing') {
-        // Redirects to landing page per requirement
         setScreen('landing');
         setCurrentArticleId(null);
-        setIsDrawerOpen(false);
-        setIsFeedModalOpen(false);
-      } else {
-        // Exits app or prompts exit per requirement
-        setShowExitDialog(true);
+        return;
       }
+      setShowExitDialog(true);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [screen]);
+  }, [screen, isDrawerOpen, isFeedModalOpen]);
 
   // Navigation Back Handler
-  // "Ensure that if back button is pressed in the app, it redirects to the app landing page.
-  //  and if back button is pressed on the landing page, it exits the app."
   const handleNavigateBack = () => {
     if (isDrawerOpen) {
       setIsDrawerOpen(false);
@@ -157,17 +164,14 @@ export default function App() {
     }
 
     if (screen !== 'landing') {
-      // If back is pressed inside the app (article, settings, manual, about), ALWAYS redirect to landing page!
       setScreen('landing');
       setCurrentArticleId(null);
-      // Synchronize history
       try {
         window.history.pushState({ screen: 'landing' }, '');
       } catch {}
       return;
     }
 
-    // If back button is pressed on the landing page, exit the app per specification!
     setShowExitDialog(true);
   };
 
@@ -175,24 +179,23 @@ export default function App() {
   const handleConfirmExit = () => {
     setShowExitDialog(false);
     setIsAppExited(true);
-    // Also try window.close if opened in standalone/window
     try {
       window.close();
     } catch {}
   };
 
-  // Parallel Background Sync (NFR: parallel max 4 concurrent, off main thread)
+  // Parallel Background Sync & Refresh
   const handleSyncFeeds = useCallback(async () => {
     if (isSyncing || feeds.length === 0) return;
     setIsSyncing(true);
-    setSyncStatusText(`Syncing ${feeds.length} feeds...`);
+    setSyncStatusText(`Refreshing ${feeds.length} feed${feeds.length === 1 ? '' : 's'}...`);
 
     try {
       await syncAllFeedsInParallel(
         feeds,
         prefs.maxConcurrentFetches || 4,
         (completed, total, currentFeed) => {
-          setSyncStatusText(`Fetching ${completed}/${total}: ${currentFeed}`);
+          setSyncStatusText(`Refreshing ${completed}/${total}: ${currentFeed}`);
         }
       );
       await refreshDatabaseData();
@@ -210,11 +213,21 @@ export default function App() {
   const handleAddFeed = async (url: string, customName?: string): Promise<boolean> => {
     setIsAddingFeed(true);
     try {
+      let normalizedUrl = url.trim();
+      if (!normalizedUrl.startsWith('http://') && !normalizedUrl.startsWith('https://')) {
+        normalizedUrl = `https://${normalizedUrl}`;
+      }
+
+      let parsedHostname = normalizedUrl;
+      try {
+        parsedHostname = new URL(normalizedUrl).hostname;
+      } catch {}
+
       const feedId = `feed_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const newFeed: FeedEntity = {
         id: feedId,
-        url,
-        name: customName || new URL(url).hostname,
+        url: normalizedUrl,
+        name: customName || parsedHostname,
         lastFetchedAt: Date.now(),
       };
 
@@ -260,7 +273,7 @@ export default function App() {
     return count;
   };
 
-  // Delete Feed (fixed without iframe window.confirm blocking)
+  // Delete Feed
   const handleDeleteFeed = async (feedId: string) => {
     await dbService.deleteFeed(feedId);
     if (selectedFeedId === feedId) {
@@ -269,7 +282,7 @@ export default function App() {
     await refreshDatabaseData();
   };
 
-  // Rename Feed (updates feed name and article feedNames)
+  // Rename Feed
   const handleRenameFeed = async (feedId: string, newName: string) => {
     const trimmed = newName.trim();
     if (!trimmed) return;
@@ -283,14 +296,20 @@ export default function App() {
     await refreshDatabaseData();
   };
 
-  // Open Article (Sets read=1 per BRD Section 6)
+  // Open Article (marks article read immediately)
   const handleOpenArticle = async (articleId: string) => {
-    await dbService.markArticleRead(articleId, true);
+    // Instantly mark read in React memory state
+    setArticles((prev) =>
+      prev.map((a) => (a.id === articleId ? { ...a, read: 1 } : a))
+    );
     setCurrentArticleId(articleId);
     setScreen('article');
     try {
       window.history.pushState({ screen: 'article', id: articleId }, '');
     } catch {}
+
+    // Persist to IndexedDB
+    await dbService.markArticleRead(articleId, true);
     await refreshDatabaseData();
   };
 
@@ -301,44 +320,30 @@ export default function App() {
     await refreshDatabaseData();
   };
 
-  // Reload Article Images
-  const handleReloadArticleImages = async () => {
-    if (!currentArticleId || isReloadingArticle) return;
+  // Open Feed Modal with chosen tab
+  const handleOpenFeedModal = (tab: 'add' | 'manage' = 'add') => {
+    setFeedModalInitialTab(tab);
+    setIsFeedModalOpen(true);
+    try {
+      window.history.pushState({ modal: true }, '');
+    } catch {}
+  };
+
+  // Load Full Article & Images (fetches complete article text and all images from original webpage)
+  const handleLoadFullArticle = async () => {
+    if (!currentArticleId || isLoadingFullArticle) return;
     const current = articles.find((a) => a.id === currentArticleId);
     if (!current) return;
 
-    setIsReloadingArticle(true);
+    setIsLoadingFullArticle(true);
     try {
-      await reloadArticleImages(current);
+      await loadFullArticleContent(current);
       await refreshDatabaseData();
     } catch (err) {
-      console.error('Failed to reload images:', err);
+      console.error('Failed to load full article:', err);
     } finally {
-      setIsReloadingArticle(false);
+      setIsLoadingFullArticle(false);
     }
-  };
-
-  // Trigger 5-Day Cleanup Now
-  const handleTriggerCleanup = async () => {
-    const res = await dbService.cleanupOldArticles(5);
-    await refreshDatabaseData();
-    return res;
-  };
-
-  // Simulate 5 Days Passed and Run Cleanup
-  const handleSimulateAgeAndCleanup = async () => {
-    const all = await dbService.getAllArticles();
-    const sixDaysAgo = Date.now() - 6 * 24 * 60 * 60 * 1000;
-
-    for (const art of all) {
-      if (art.read === 1 && art.starred === 0) {
-        art.fetchedAt = sixDaysAgo;
-        await dbService.updateArticle(art);
-      }
-    }
-
-    await dbService.cleanupOldArticles(5);
-    await refreshDatabaseData();
   };
 
   // Purge all read articles
@@ -347,7 +352,17 @@ export default function App() {
     await refreshDatabaseData();
   };
 
-  // Update Settings (instantly updates prefs & persistence)
+  // Complete Reset to Clean Default State
+  const handleResetAllData = async () => {
+    await dbService.resetAllData();
+    setSelectedFeedId('all');
+    setCurrentArticleId(null);
+    setScreen('landing');
+    setPrefs(getPrefs());
+    await refreshDatabaseData();
+  };
+
+  // Update Settings
   const handleUpdatePrefs = (updated: Partial<AppPreferences>) => {
     const newPrefs = { ...prefs, ...updated };
     setPrefs(newPrefs);
@@ -358,11 +373,9 @@ export default function App() {
   const displayedArticles = useMemo(() => {
     let list = [...articles];
 
-    // Filter by Selected Feed / Starred
     if (selectedFeedId === 'starred') {
       list = list.filter((a) => a.starred === 1);
 
-      // Search query ONLY filters on Starred screen
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         list = list.filter(
@@ -376,7 +389,6 @@ export default function App() {
       list = list.filter((a) => a.feedId === selectedFeedId);
     }
 
-    // Sort descending by pubDateTimestamp or fetchedAt
     list.sort((a, b) => (b.pubDateTimestamp || b.fetchedAt) - (a.pubDateTimestamp || a.fetchedAt));
     return list;
   }, [articles, selectedFeedId, searchQuery]);
@@ -456,24 +468,25 @@ export default function App() {
 
   const screenSubtitle = useMemo(() => {
     if (screen === 'landing') {
+      if (feeds.length === 0) return undefined;
       if (selectedFeedId === 'starred') {
         return `${displayedArticles.length} starred articles`;
       }
       return `${displayedArticles.length} articles · ${totalUnreadCount} unread`;
     }
     return undefined;
-  }, [screen, selectedFeedId, displayedArticles.length, totalUnreadCount]);
+  }, [screen, selectedFeedId, feeds.length, displayedArticles.length, totalUnreadCount]);
 
   // If App has been exited on landing page
   if (isAppExited) {
     return (
-      <div className="min-h-screen bg-[#FAF9F5] dark:bg-[#262624] text-[#1C1B1F] dark:text-[#E6E1E5] flex flex-col items-center justify-center p-6 text-center">
+      <div className="min-h-screen bg-[#FAF9F5] dark:bg-[#262624] text-[#141413] dark:text-[#FAF9F5] flex flex-col items-center justify-center p-6 text-center">
         <div className="w-16 h-16 rounded-[20px] bg-[#2F6FDE]/10 dark:bg-[#7AA7F5]/20 text-[#2F6FDE] dark:text-[#7AA7F5] flex items-center justify-center mb-4">
           <LogOut className="w-8 h-8" />
         </div>
         <h2 className="text-xl font-bold tracking-tight mb-2">ShNews Exited</h2>
         <p className="text-xs text-[#79747E] dark:text-[#938F99] max-w-xs mb-5">
-          You have exited the ShNews application. Your cached articles and reading status are safely preserved offline.
+          You have exited ShNews. Your reading cache and settings remain safely stored on this device.
         </p>
         <button
           onClick={() => setIsAppExited(false)}
@@ -489,260 +502,204 @@ export default function App() {
     <div
       style={{
         backgroundColor: isDarkMode ? '#262624' : '#FAF9F5',
-        color: isDarkMode ? '#E6E1E5' : '#1C1B1F',
+        color: isDarkMode ? '#FAF9F5' : '#141413',
       }}
-      className={`min-h-screen flex flex-col font-sans transition-colors ${
-        isAndroidDeviceFrame ? 'py-4 px-2 sm:px-6 items-center justify-center bg-neutral-300 dark:bg-neutral-900' : ''
-      }`}
+      className="min-h-dvh h-dvh flex flex-col font-sans transition-colors relative overflow-hidden"
     >
-      {/* Outer Android Frame or Fullscreen Wrapper */}
-      <div
-        className={`w-full flex flex-col flex-1 transition-all relative overflow-hidden ${
-          isAndroidDeviceFrame
-            ? 'max-w-[420px] h-[860px] max-h-[95vh] rounded-[36px] shadow-2xl border-[6px] border-neutral-800 dark:border-neutral-700 bg-[#FAF9F5] dark:bg-[#262624]'
-            : 'max-w-4xl mx-auto bg-[#FAF9F5] dark:bg-[#262624]'
-        }`}
-      >
-        {/* Android Device Frame Status Bar */}
-        {isAndroidDeviceFrame && (
-          <div className="h-6 px-6 pt-1 flex items-center justify-between text-[11px] text-[#79747E] dark:text-[#938F99] bg-[#FAF9F5] dark:bg-[#262624] shrink-0 select-none">
-            <span className="font-semibold tabular-nums">09:41</span>
-            <div className="w-16 h-3 bg-neutral-800/10 dark:bg-neutral-200/10 rounded-full mx-auto" />
-            <div className="flex items-center gap-1 text-[10px]">
-              <span>5G</span>
-              <span>100%</span>
-            </div>
-          </div>
-        )}
+      {/* Top App Bar */}
+      <TopAppBar
+        currentScreen={screen}
+        title={screenTitle}
+        subtitle={screenSubtitle}
+        isSyncing={isSyncing}
+        onOpenDrawer={handleOpenDrawer}
+        onNavigateBack={handleNavigateBack}
+        onRefresh={feeds.length > 0 ? handleSyncFeeds : undefined}
+        isStarredView={selectedFeedId === 'starred'}
+        onQuickToggleStarred={() => {
+          setSelectedFeedId(selectedFeedId === 'starred' ? 'all' : 'starred');
+          setScreen('landing');
+        }}
+        onLoadFullArticle={handleLoadFullArticle}
+        isLoadingFullArticle={isLoadingFullArticle}
+      />
 
-        {/* Top App Bar */}
-        <TopAppBar
-          currentScreen={screen}
-          title={screenTitle}
-          subtitle={screenSubtitle}
-          isSyncing={isSyncing}
-          onOpenDrawer={() => setIsDrawerOpen(true)}
-          onNavigateBack={handleNavigateBack}
-          onRefresh={handleSyncFeeds}
-          isStarredView={selectedFeedId === 'starred'}
-          onQuickToggleStarred={() => {
-            setSelectedFeedId(selectedFeedId === 'starred' ? 'all' : 'starred');
-            setScreen('landing');
-          }}
-          onReloadArticleImages={handleReloadArticleImages}
-          isReloadingArticle={isReloadingArticle}
-        />
+      {/* Sync Status Banner */}
+      {syncStatusText && (
+        <div className="bg-[#2F6FDE]/10 dark:bg-[#7AA7F5]/15 px-4 py-1.5 text-center text-xs font-medium text-[#2F6FDE] dark:text-[#7AA7F5] flex items-center justify-center gap-2 border-b border-[#2F6FDE]/20 shrink-0">
+          <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
+          <span>{syncStatusText}</span>
+        </div>
+      )}
 
-        {/* Sync Status Banner */}
-        {syncStatusText && (
-          <div className="bg-[#2F6FDE]/10 dark:bg-[#7AA7F5]/15 px-4 py-1.5 text-center text-xs font-medium text-[#2F6FDE] dark:text-[#7AA7F5] flex items-center justify-center gap-2 border-b border-[#2F6FDE]/20">
-            <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
-            <span>{syncStatusText}</span>
-          </div>
-        )}
-
-        {/* Main Content Area */}
-        <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
-          {/* SCREEN 1: LANDING SCREEN */}
-          {screen === 'landing' && (
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-              {/* Search Bar ONLY in Starred Screen */}
-              {selectedFeedId === 'starred' && (
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 relative">
-                    <Search className="w-4 h-4 text-[#79747E] dark:text-[#938F99] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Search starred articles..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-white dark:bg-[#2F2F2D] border border-[#E8E6DF] dark:border-[#3D3D3A] text-[#1C1B1F] dark:text-[#E6E1E5] placeholder-[#79747E] focus:outline-hidden focus:ring-2 focus:ring-[#2F6FDE] dark:focus:ring-[#7AA7F5]"
-                    />
-                    {searchQuery && (
-                      <button
-                        onClick={() => setSearchQuery('')}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#79747E] hover:text-[#1C1B1F]"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Feed Header Banner when viewing a single source */}
-              {selectedFeedId !== 'all' && selectedFeedId !== 'starred' && (
-                <div className="p-3 rounded-2xl bg-[#2F6FDE]/5 dark:bg-[#7AA7F5]/10 border border-[#2F6FDE]/20 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Rss className="w-4 h-4 text-[#2F6FDE] dark:text-[#7AA7F5] shrink-0" />
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold truncate block">
-                        {feeds.find((f) => f.id === selectedFeedId)?.name}
-                      </span>
-                      <span className="text-[11px] text-[#79747E] dark:text-[#938F99] tabular-nums">
-                        {displayedArticles.length} items · {unreadCountsByFeed[selectedFeedId] || 0} unread
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {/* Mark All As Read at a source level */}
-                    {(unreadCountsByFeed[selectedFeedId] || 0) > 0 && (
-                      <button
-                        onClick={() => handleMarkFeedAsRead(selectedFeedId)}
-                        className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#2F6FDE] dark:text-[#7AA7F5] bg-[#2F6FDE]/10 dark:bg-[#7AA7F5]/20 hover:bg-[#2F6FDE]/20 flex items-center gap-1.5 transition-all active:scale-95"
-                        title="Mark all articles in this source as read"
-                      >
-                        <CheckCheck className="w-3.5 h-3.5" />
-                        <span>Mark Read</span>
-                      </button>
-                    )}
-
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col min-h-0 overflow-hidden relative">
+        {/* SCREEN 1: LANDING SCREEN */}
+        {screen === 'landing' && (
+          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 max-w-3xl mx-auto w-full">
+            {/* Search Bar ONLY in Starred Screen */}
+            {selectedFeedId === 'starred' && (
+              <div className="flex items-center gap-2">
+                <div className="flex-1 relative">
+                  <Search className="w-4 h-4 text-[#79747E] dark:text-[#938F99] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search starred articles..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-white dark:bg-[#30302E] border border-[#E8E6DC] dark:border-[#3F3E3A] text-[#141413] dark:text-[#FAF9F5] placeholder-[#79747E] focus:outline-hidden focus:ring-2 focus:ring-[#2F6FDE] dark:focus:ring-[#7AA7F5]"
+                  />
+                  {searchQuery && (
                     <button
-                      onClick={() => setSelectedFeedId('all')}
-                      className="px-2 py-1 text-xs text-[#79747E] dark:text-[#938F99] hover:underline"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#79747E] hover:text-[#141413]"
                     >
-                      All Feeds
+                      Clear
                     </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Feed Header Banner when viewing a single source */}
+            {selectedFeedId !== 'all' && selectedFeedId !== 'starred' && (
+              <div className="p-3.5 rounded-2xl bg-[#2F6FDE]/5 dark:bg-[#7AA7F5]/10 border border-[#2F6FDE]/20 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Rss className="w-4 h-4 text-[#2F6FDE] dark:text-[#7AA7F5] shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold truncate block">
+                      {feeds.find((f) => f.id === selectedFeedId)?.name}
+                    </span>
+                    <span className="text-[11px] text-[#79747E] dark:text-[#938F99] tabular-nums">
+                      {displayedArticles.length} items · {unreadCountsByFeed[selectedFeedId] || 0} unread
+                    </span>
                   </div>
                 </div>
-              )}
 
-              {/* Starred Banner if in Starred Mode (FR4a) */}
-              {selectedFeedId === 'starred' && (
-                <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-center justify-between text-xs text-amber-700 dark:text-amber-300">
-                  <div className="flex items-center gap-2">
-                    <Star className="w-4 h-4 fill-amber-400 text-amber-500 shrink-0" />
-                    <span className="font-semibold">Starred Articles</span>
-                  </div>
-                  <span className="text-[11px]">Tap star on any card to unstar in place</span>
-                </div>
-              )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {(unreadCountsByFeed[selectedFeedId] || 0) > 0 && (
+                    <button
+                      onClick={() => handleMarkFeedAsRead(selectedFeedId)}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#2F6FDE] dark:text-[#7AA7F5] bg-[#2F6FDE]/10 dark:bg-[#7AA7F5]/20 hover:bg-[#2F6FDE]/20 flex items-center gap-1.5 transition-all active:scale-95"
+                      title="Mark all articles in this source as read"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>Mark Read</span>
+                    </button>
+                  )}
 
-              {/* Empty State per FR2 */}
-              {feeds.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center py-20 px-6 text-center space-y-4">
                   <button
-                    onClick={() => setIsFeedModalOpen(true)}
-                    className="w-20 h-20 rounded-[18px] bg-[#2F6FDE] dark:bg-[#7AA7F5] text-white dark:text-[#262624] flex items-center justify-center shadow-lg hover:shadow-xl active:scale-95 transition-all mx-auto"
-                    aria-label="Add your first feed"
+                    onClick={() => setSelectedFeedId('all')}
+                    className="px-2 py-1 text-xs text-[#79747E] dark:text-[#938F99] hover:underline"
                   >
-                    <Plus className="w-10 h-10" />
+                    All Feeds
                   </button>
-
-                  <div className="space-y-1">
-                    <h3 className="text-lg font-bold text-[#1C1B1F] dark:text-[#E6E1E5]">
-                      No Feeds Added
-                    </h3>
-                    <p className="text-xs text-[#79747E] dark:text-[#938F99] max-w-xs mx-auto">
-                      Tap the blue button above to add your first RSS or Atom feed, or import subscriptions from OPML.
-                    </p>
-                  </div>
                 </div>
-              ) : displayedArticles.length === 0 ? (
-                /* No articles in current view */
-                <div className="py-16 text-center space-y-2">
-                  <p className="text-sm font-semibold text-[#1C1B1F] dark:text-[#E6E1E5]">
-                    {selectedFeedId === 'starred' ? 'No starred articles yet' : 'No articles found'}
+              </div>
+            )}
+
+            {/* Starred Banner if in Starred Mode */}
+            {selectedFeedId === 'starred' && (
+              <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-center justify-between text-xs text-amber-700 dark:text-amber-300">
+                <div className="flex items-center gap-2">
+                  <Star className="w-4 h-4 fill-amber-400 text-amber-500 shrink-0" />
+                  <span className="font-semibold">Starred Articles</span>
+                </div>
+                <span className="text-[11px]">Starred items are protected from 5-day cleanup</span>
+              </div>
+            )}
+
+            {/* Empty State: Default Clean State (Requirement #1) */}
+            {feeds.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center py-20 px-6 text-center space-y-4">
+                <button
+                  onClick={() => handleOpenFeedModal('add')}
+                  className="w-20 h-20 rounded-[22px] bg-[#2F6FDE] dark:bg-[#7AA7F5] text-white dark:text-[#262624] flex items-center justify-center shadow-lg hover:shadow-xl active:scale-95 transition-all mx-auto"
+                  aria-label="Add your first feed"
+                >
+                  <Plus className="w-10 h-10" />
+                </button>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-bold text-[#141413] dark:text-[#FAF9F5]">
+                    No Subscriptions
+                  </h3>
+                  <p className="text-xs text-[#79747E] dark:text-[#938F99] max-w-xs mx-auto leading-relaxed">
+                    You have not subscribed to any feeds yet. Tap the button above to add an RSS or Atom feed URL, or import an OPML file.
                   </p>
-                  <p className="text-xs text-[#79747E] dark:text-[#938F99]">
-                    {selectedFeedId === 'starred'
-                      ? 'Star articles while reading to safeguard them from the 5-day cleanup.'
-                      : 'Try refreshing feeds from the top bar.'}
-                  </p>
                 </div>
-              ) : (
-                /* Articles List */
-                <div className="space-y-3 pb-24">
-                  {displayedArticles.map((article) => (
-                    <ArticleCard
-                      key={article.id}
-                      article={article}
-                      onOpenArticle={handleOpenArticle}
-                      onToggleStar={(id, e) => handleToggleStar(id, e)}
-                      showStarAlways={selectedFeedId === 'starred'}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* SCREEN 3: ARTICLE VIEW (Horizontal swipe navigation & full text by default) */}
-          {screen === 'article' && currentArticle && (
-            <ArticleView
-              article={currentArticle}
-              previousArticle={previousArticle}
-              nextArticle={nextArticle}
-              onToggleStar={handleToggleStar}
-              onReloadImages={handleReloadArticleImages}
-              isReloadingImages={isReloadingArticle}
-              onPreviousArticle={handlePreviousArticle}
-              onNextArticle={handleNextArticle}
-              fontSize={prefs.fontSize}
-            />
-          )}
-
-          {/* SCREEN: SETTINGS (FR3 & FR5) */}
-          {screen === 'settings' && (
-            <SettingsScreen
-              prefs={prefs}
-              onUpdatePrefs={handleUpdatePrefs}
-              onTriggerCleanup={handleTriggerCleanup}
-              onSimulateAgeAndCleanup={handleSimulateAgeAndCleanup}
-              onClearReadArticles={handleClearReadArticles}
-            />
-          )}
-
-          {/* SCREEN: USER MANUAL (FR3) */}
-          {screen === 'manual' && <UserManualScreen />}
-
-          {/* SCREEN: ABOUT / INFO (FR6) */}
-          {screen === 'about' && <AboutScreen />}
-        </main>
-
-        {/* 18 dp Rounded Floating Action Button (FAB) on Landing */}
-        {screen === 'landing' && feeds.length > 0 && (
-          <button
-            onClick={() => setIsFeedModalOpen(true)}
-            aria-label="Add feed"
-            className="absolute bottom-5 right-5 z-20 w-14 h-14 rounded-[18px] bg-[#2F6FDE] hover:bg-[#255bc2] dark:bg-[#7AA7F5] dark:hover:bg-[#6898ea] text-white dark:text-[#262624] shadow-lg flex items-center justify-center active:scale-95 transition-all"
-            title="Add RSS / Atom feed or import OPML"
-          >
-            <Plus className="w-6 h-6 stroke-[2.5]" />
-          </button>
-        )}
-
-        {/* Bottom Utility Bar: Frame toggle and Landing Exit button */}
-        <div className="h-8 px-4 border-t border-[#E8E6DF]/80 dark:border-[#3D3D3A]/80 flex items-center justify-between text-[11px] text-[#79747E] dark:text-[#938F99] bg-[#FAF9F5] dark:bg-[#262624] select-none shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>On-Device Storage · GPL v3</span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsAndroidDeviceFrame(!isAndroidDeviceFrame)}
-              className="flex items-center gap-1 hover:text-[#2F6FDE] dark:hover:text-[#7AA7F5] transition-colors"
-              title="Toggle Android Device Frame Preview"
-            >
-              <Smartphone className="w-3 h-3" />
-              <span>{isAndroidDeviceFrame ? 'Full Screen' : 'Phone Frame'}</span>
-            </button>
-
-            {screen === 'landing' && (
-              <button
-                onClick={() => setShowExitDialog(true)}
-                className="flex items-center gap-1 text-red-500/80 hover:text-red-500 transition-colors"
-                title="Exit Application"
-              >
-                <LogOut className="w-3 h-3" />
-                <span>Exit</span>
-              </button>
+              </div>
+            ) : displayedArticles.length === 0 ? (
+              <div className="py-20 text-center space-y-2">
+                <p className="text-sm font-semibold text-[#141413] dark:text-[#FAF9F5]">
+                  {selectedFeedId === 'starred' ? 'No starred articles yet' : 'No articles found'}
+                </p>
+                <p className="text-xs text-[#79747E] dark:text-[#938F99]">
+                  {selectedFeedId === 'starred'
+                    ? 'Star articles while reading to keep them permanently.'
+                    : 'Tap refresh on the top bar to fetch new articles.'}
+                </p>
+              </div>
+            ) : (
+              /* Articles List */
+              <div className="space-y-3 pb-28">
+                {displayedArticles.map((article) => (
+                  <ArticleCard
+                    key={article.id}
+                    article={article}
+                    onOpenArticle={handleOpenArticle}
+                    onToggleStar={(id, e) => handleToggleStar(id, e)}
+                    showStarAlways={selectedFeedId === 'starred'}
+                  />
+                ))}
+              </div>
             )}
           </div>
-        </div>
-      </div>
+        )}
+
+        {/* SCREEN 2: ARTICLE VIEW */}
+        {screen === 'article' && currentArticle && (
+          <ArticleView
+            article={currentArticle}
+            previousArticle={previousArticle}
+            nextArticle={nextArticle}
+            onToggleStar={handleToggleStar}
+            onLoadFullArticle={handleLoadFullArticle}
+            isLoadingFullArticle={isLoadingFullArticle}
+            onPreviousArticle={handlePreviousArticle}
+            onNextArticle={handleNextArticle}
+            fontSize={prefs.fontSize}
+          />
+        )}
+
+        {/* SCREEN 3: SETTINGS */}
+        {screen === 'settings' && (
+          <SettingsScreen
+            prefs={prefs}
+            onUpdatePrefs={handleUpdatePrefs}
+            onClearReadArticles={handleClearReadArticles}
+            onResetAllData={handleResetAllData}
+          />
+        )}
+
+        {/* SCREEN 4: USER MANUAL */}
+        {screen === 'manual' && <UserManualScreen />}
+
+        {/* SCREEN 5: ABOUT / INFO */}
+        {screen === 'about' && <AboutScreen />}
+      </main>
+
+      {/* Floating Action Button (FAB) on Landing Screen */}
+      {screen === 'landing' && feeds.length > 0 && (
+        <button
+          onClick={() => handleOpenFeedModal('add')}
+          aria-label="Add feed"
+          className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-5 z-20 w-14 h-14 rounded-[20px] bg-[#2F6FDE] hover:bg-[#255bc2] dark:bg-[#7AA7F5] dark:hover:bg-[#6898ea] text-white dark:text-[#262624] shadow-xl flex items-center justify-center active:scale-95 transition-all"
+          title="Add RSS / Atom feed"
+        >
+          <Plus className="w-6 h-6 stroke-[2.5]" />
+        </button>
+      )}
 
       {/* Exit App Confirmation Dialog */}
       {showExitDialog && (
@@ -751,7 +708,7 @@ export default function App() {
             className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
             onClick={() => setShowExitDialog(false)}
           />
-          <div className="relative z-10 w-full max-w-xs bg-[#FAF9F5] dark:bg-[#262624] text-[#1C1B1F] dark:text-[#E6E1E5] rounded-[24px] shadow-2xl border border-[#E8E6DF] dark:border-[#3D3D3A] p-5 text-center space-y-3">
+          <div className="relative z-10 w-full max-w-xs bg-[#FAF9F5] dark:bg-[#262624] text-[#141413] dark:text-[#FAF9F5] rounded-[24px] shadow-2xl border border-[#E8E6DC] dark:border-[#3F3E3A] p-5 text-center space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-500 mx-auto flex items-center justify-center">
               <LogOut className="w-6 h-6" />
             </div>
@@ -764,7 +721,7 @@ export default function App() {
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => setShowExitDialog(false)}
-                className="flex-1 py-2 px-3 rounded-xl border border-[#E8E6DF] dark:border-[#3D3D3A] text-xs font-semibold text-[#79747E] hover:text-[#1C1B1F] dark:hover:text-[#E6E1E5]"
+                className="flex-1 py-2 px-3 rounded-xl border border-[#E8E6DC] dark:border-[#3F3E3A] text-xs font-semibold text-[#79747E] hover:text-[#141413] dark:hover:text-[#FAF9F5]"
               >
                 Cancel
               </button>
@@ -779,7 +736,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Navigation Drawer (Sidebar with dedicated Sources scroll) */}
+      {/* Navigation Drawer */}
       <ModalNavigationDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
@@ -800,7 +757,7 @@ export default function App() {
           setSelectedFeedId('all');
           setScreen('landing');
         }}
-        onOpenAddFeed={() => setIsFeedModalOpen(true)}
+        onOpenAddFeed={(tab = 'add') => handleOpenFeedModal(tab)}
         onDeleteFeed={handleDeleteFeed}
         onMarkFeedAsRead={handleMarkFeedAsRead}
         onNavigate={(targetScreen) => {
@@ -808,7 +765,7 @@ export default function App() {
         }}
       />
 
-      {/* Feed Management Modal (Add by URL & Import OPML) */}
+      {/* Feed Management Modal */}
       <FeedManagementModal
         isOpen={isFeedModalOpen}
         onClose={() => setIsFeedModalOpen(false)}
@@ -818,6 +775,7 @@ export default function App() {
         onRenameFeed={handleRenameFeed}
         onImportOpml={handleImportOpml}
         isAdding={isAddingFeed}
+        initialTab={feedModalInitialTab}
       />
     </div>
   );

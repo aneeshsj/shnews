@@ -21,7 +21,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
   return (
     <article
       onClick={() => onOpenArticle(article.id)}
-      className="group relative cursor-pointer bg-white dark:bg-[#2F2F2D] border border-[#E8E6DF] dark:border-[#3D3D3A] hover:border-[#2F6FDE]/50 dark:hover:border-[#7AA7F5]/50 rounded-[16px] p-4 transition-all duration-150 hover:shadow-xs active:scale-[0.995] flex flex-col justify-between"
+      className="group relative cursor-pointer bg-white dark:bg-[#30302E] border border-[#E8E6DC] dark:border-[#3F3E3A] hover:border-[#2F6FDE]/60 dark:hover:border-[#7AA7F5]/60 rounded-[20px] p-4 transition-all duration-150 hover:shadow-xs active:scale-[0.995] flex flex-col justify-between"
     >
       <div>
         {/* Top Header: Unread indicator & star toggle */}
@@ -55,12 +55,12 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           )}
         </div>
 
-        {/* Heading: titleMedium per BRD */}
+        {/* Heading: titleMedium */}
         <h2
           className={`text-[15px] sm:text-base leading-snug tracking-tight mb-2 ${
             isUnread
-              ? 'font-bold text-[#1C1B1F] dark:text-[#E6E1E5]'
-              : 'font-normal text-[#1C1B1F]/80 dark:text-[#E6E1E5]/80'
+              ? 'font-bold text-[#141413] dark:text-[#FAF9F5]'
+              : 'font-normal text-[#141413]/80 dark:text-[#FAF9F5]/80'
           }`}
           style={{ textWrap: 'balance' }}
         >
@@ -75,9 +75,9 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         )}
       </div>
 
-      {/* Footer row: source (start/bottom-left) and date (end/bottom-right) in labelSmall per FR2 */}
-      <footer className="flex items-center justify-between pt-2 border-t border-[#E8E6DF]/60 dark:border-[#3D3D3A]/60 text-xs text-[#79747E] dark:text-[#938F99]">
-        <span className="font-medium truncate max-w-[65%] text-[#1C1B1F]/90 dark:text-[#E6E1E5]/90">
+      {/* Footer row: source and date */}
+      <footer className="flex items-center justify-between pt-2 border-t border-[#E8E6DC]/60 dark:border-[#3F3E3A]/60 text-xs text-[#79747E] dark:text-[#938F99]">
+        <span className="font-medium truncate max-w-[65%] text-[#141413]/90 dark:text-[#FAF9F5]/90">
           {article.feedName || 'Feed'}
         </span>
         <span className="shrink-0 text-[11px] tabular-nums">

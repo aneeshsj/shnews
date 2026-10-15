@@ -1,5 +1,5 @@
 import { ArticleEntity, FeedEntity } from '../types';
-import { parseFeedXml, stripHtmlTags } from './rssParser';
+import { parseFeedXml, stripHtmlTags, extractImagesFromHtml } from './rssParser';
 import { dbService } from '../data/db';
 
 interface FetchResult {
@@ -12,26 +12,39 @@ interface FetchResult {
 }
 
 // Helper to fetch XML with robust CORS & proxy fallbacks
-async function fetchXmlContent(feedUrl: string): Promise<string> {
-  // 1. Try local server-side proxy (for dev mode)
+// Helper to fetch XML with robust CORS & proxy fallbacks
+async function fetchXmlContent(feedUrl: string): Promise<{ xml: string; discoveredUrl?: string }> {
+  let targetUrl = feedUrl.trim();
+  if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
+    targetUrl = `https://${targetUrl}`;
+  }
+
+  // 1. Try local server-side proxy
   try {
-    const res = await fetch(`/api/fetch-feed?url=${encodeURIComponent(feedUrl)}`);
+    const res = await fetch(`/api/fetch-feed?url=${encodeURIComponent(targetUrl)}`);
     if (res.ok) {
       const text = await res.text();
-      if (text && text.trim().startsWith('<')) return text;
+      const discovered = res.headers.get('x-feed-url');
+      if (text && (text.includes('<rss') || text.includes('<feed') || text.includes('<channel') || text.trim().startsWith('<'))) {
+        return { xml: text, discoveredUrl: discovered || targetUrl };
+      }
     }
   } catch (e) {
-    // Continue to next fallback
+    // Continue to direct & CORS fallbacks
   }
 
   // 2. Try direct fetch
   try {
-    const directRes = await fetch(feedUrl, {
-      headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' },
+    const directRes = await fetch(targetUrl, {
+      headers: {
+        Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+      },
     });
     if (directRes.ok) {
       const text = await directRes.text();
-      if (text && text.trim().startsWith('<')) return text;
+      if (text && (text.includes('<rss') || text.includes('<feed') || text.includes('<channel') || text.trim().startsWith('<'))) {
+        return { xml: text, discoveredUrl: targetUrl };
+      }
     }
   } catch (e) {
     // Continue to CORS fallbacks
@@ -39,35 +52,41 @@ async function fetchXmlContent(feedUrl: string): Promise<string> {
 
   // 3. Fallback A: AllOrigins CORS proxy
   try {
-    const proxyRes = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(feedUrl)}`);
+    const proxyRes = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`);
     if (proxyRes.ok) {
       const text = await proxyRes.text();
-      if (text && text.trim().length > 0) return text;
+      if (text && (text.includes('<rss') || text.includes('<feed') || text.includes('<channel') || text.trim().startsWith('<'))) {
+        return { xml: text, discoveredUrl: targetUrl };
+      }
     }
   } catch (e) {
-    // Continue to Fallback B
+    // Continue
   }
 
   // 4. Fallback B: Corsproxy.io
   try {
-    const proxyResB = await fetch(`https://corsproxy.io/?${encodeURIComponent(feedUrl)}`);
+    const proxyResB = await fetch(`https://corsproxy.io/?${encodeURIComponent(targetUrl)}`);
     if (proxyResB.ok) {
       const text = await proxyResB.text();
-      if (text && text.trim().length > 0) return text;
+      if (text && (text.includes('<rss') || text.includes('<feed') || text.includes('<channel') || text.trim().startsWith('<'))) {
+        return { xml: text, discoveredUrl: targetUrl };
+      }
     }
   } catch (e) {
-    // Continue to Fallback C
+    // Continue
   }
 
   // 5. Fallback C: Codetabs proxy
   try {
-    const proxyResC = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(feedUrl)}`);
+    const proxyResC = await fetch(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`);
     if (proxyResC.ok) {
       const text = await proxyResC.text();
-      if (text && text.trim().length > 0) return text;
+      if (text && (text.includes('<rss') || text.includes('<feed') || text.includes('<channel') || text.trim().startsWith('<'))) {
+        return { xml: text, discoveredUrl: targetUrl };
+      }
     }
   } catch (e) {
-    // Failed all fallbacks
+    // End of fallbacks
   }
 
   throw new Error(`Unable to reach feed: ${feedUrl}`);
@@ -76,12 +95,27 @@ async function fetchXmlContent(feedUrl: string): Promise<string> {
 // Fetch a single feed and process its articles
 export async function syncSingleFeed(feed: FeedEntity): Promise<FetchResult> {
   try {
-    const xml = await fetchXmlContent(feed.url);
+    const { xml, discoveredUrl } = await fetchXmlContent(feed.url);
+    if (discoveredUrl && discoveredUrl !== feed.url) {
+      feed.url = discoveredUrl;
+    }
+
     const { feed: parsedInfo, articles: rawArticles } = parseFeedXml(xml, feed.url);
 
     // Update feed details if available
-    if (parsedInfo.name && !feed.name) {
+    let fallbackHostname = '';
+    try {
+      fallbackHostname = new URL(feed.url).hostname;
+    } catch {}
+
+    if (parsedInfo.name && (!feed.name || feed.name === fallbackHostname || feed.name === feed.url)) {
       feed.name = parsedInfo.name;
+    }
+    if (parsedInfo.description && !feed.description) {
+      feed.description = parsedInfo.description;
+    }
+    if (parsedInfo.siteUrl && !feed.siteUrl) {
+      feed.siteUrl = parsedInfo.siteUrl;
     }
     feed.lastFetchedAt = Date.now();
     feed.error = undefined;
@@ -89,7 +123,9 @@ export async function syncSingleFeed(feed: FeedEntity): Promise<FetchResult> {
 
     // Prepare full ArticleEntity records
     const fullArticles: ArticleEntity[] = rawArticles.map((raw) => {
-      const artId = `${feed.id}_${raw.id || raw.link || Date.now()}`;
+      const rawIdentifier = raw.id || raw.link || raw.title || 'article';
+      const cleanSuffix = rawIdentifier.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 120);
+      const artId = `${feed.id}_${cleanSuffix}`;
       return {
         id: artId,
         feedId: feed.id,
@@ -171,19 +207,22 @@ export async function syncAllFeedsInParallel(
   return results;
 }
 
-// Reload Article Images (FR4: "Reload button re-fetches the article to load images")
-export async function reloadArticleImages(article: ArticleEntity): Promise<ArticleEntity> {
-  const updated = { ...article };
+// Load Full Article Content & Images (enforces full article publishing from source URL)
+export async function loadFullArticleContent(article: ArticleEntity): Promise<ArticleEntity> {
+  const updated: ArticleEntity = { ...article };
 
-  // If the article has empty or very brief content, try full extraction
-  if (!updated.contentHtml || updated.contentHtml.length < 200) {
+  if (article.link) {
     try {
       const res = await fetch(`/api/extract-article?url=${encodeURIComponent(article.link)}`);
       if (res.ok) {
         const data = await res.json();
-        if (data.extractedHtml && data.extractedHtml.length > updated.contentHtml.length) {
+        if (data.extractedHtml && data.extractedHtml.trim().length > 0) {
           updated.contentHtml = data.extractedHtml;
           updated.plainText = stripHtmlTags(data.extractedHtml).slice(0, 300);
+          const fullImages = extractImagesFromHtml(data.extractedHtml);
+          if (fullImages.length > 0) {
+            updated.images = fullImages;
+          }
         }
       }
     } catch {
@@ -191,8 +230,12 @@ export async function reloadArticleImages(article: ArticleEntity): Promise<Artic
     }
   }
 
-  // Mark images as loaded and update local record in Room DB
+  // Mark images as loaded and update local record in IndexedDB
   updated.imagesLoaded = true;
   await dbService.updateArticle(updated);
   return updated;
 }
+
+// Backward-compatible alias
+export const reloadArticleImages = loadFullArticleContent;
+

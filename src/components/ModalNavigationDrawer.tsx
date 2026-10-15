@@ -24,7 +24,7 @@ interface ModalNavigationDrawerProps {
   onSelectFeed: (feedId: string) => void;
   onSelectStarred: () => void;
   onSelectAll: () => void;
-  onOpenAddFeed: () => void;
+  onOpenAddFeed: (tab?: 'add' | 'manage') => void;
   onDeleteFeed: (feedId: string) => void;
   onMarkFeedAsRead: (feedId: string) => void;
   onNavigate: (screen: ScreenType) => void;
@@ -60,20 +60,10 @@ export const ModalNavigationDrawer: React.FC<ModalNavigationDrawerProps> = ({
       {/* Drawer Container (Material 3 Modal Navigation Drawer) */}
       <aside className="relative z-10 w-[300px] max-w-[85vw] h-full bg-[#FAF9F5] dark:bg-[#262624] text-[#1C1B1F] dark:text-[#E6E1E5] flex flex-col shadow-2xl border-r border-[#E8E6DF] dark:border-[#3D3D3A] transform transition-transform duration-200 ease-out">
         {/* Drawer Header */}
-        <div className="p-5 pb-4 border-b border-[#E8E6DF] dark:border-[#3D3D3A] flex items-center justify-between shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-bold tracking-tight text-[#2F6FDE] dark:text-[#7AA7F5]">
-                ShNews
-              </span>
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#2F6FDE]/10 dark:bg-[#7AA7F5]/20 text-[#2F6FDE] dark:text-[#7AA7F5]">
-                v0.1 · GPL v3
-              </span>
-            </div>
-            <p className="text-xs text-[#79747E] dark:text-[#938F99] mt-0.5">
-              Open-source · Private · Offline RSS
-            </p>
-          </div>
+        <div className="pt-[max(16px,env(safe-area-inset-top,16px))] pb-3.5 px-5 border-b border-[#E8E6DC] dark:border-[#3F3E3A] flex items-center justify-between shrink-0">
+          <span className="text-xl font-bold tracking-tight text-[#2F6FDE] dark:text-[#7AA7F5]">
+            ShNews
+          </span>
           <button
             onClick={onClose}
             aria-label="Close navigation drawer"
@@ -137,17 +127,31 @@ export const ModalNavigationDrawer: React.FC<ModalNavigationDrawerProps> = ({
               <span className="text-xs font-semibold uppercase tracking-wider text-[#79747E] dark:text-[#938F99]">
                 Sources ({feeds.length})
               </span>
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenAddFeed();
-                }}
-                className="text-xs flex items-center gap-1 font-medium text-[#2F6FDE] dark:text-[#7AA7F5] hover:underline"
-                title="Add RSS / Atom feed"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {feeds.length > 0 && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenAddFeed('manage');
+                    }}
+                    className="text-xs font-medium text-[#79747E] dark:text-[#938F99] hover:text-[#2F6FDE] dark:hover:text-[#7AA7F5] transition-colors"
+                    title="Manage and rename feeds"
+                  >
+                    Manage
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenAddFeed('add');
+                  }}
+                  className="text-xs flex items-center gap-0.5 font-medium text-[#2F6FDE] dark:text-[#7AA7F5] hover:underline"
+                  title="Add RSS / Atom feed"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
             </div>
 
             {feeds.length === 0 ? (
@@ -156,7 +160,7 @@ export const ModalNavigationDrawer: React.FC<ModalNavigationDrawerProps> = ({
                 <button
                   onClick={() => {
                     onClose();
-                    onOpenAddFeed();
+                    onOpenAddFeed('add');
                   }}
                   className="mt-2 text-xs font-semibold text-[#2F6FDE] dark:text-[#7AA7F5]"
                 >

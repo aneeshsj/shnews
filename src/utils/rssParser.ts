@@ -172,72 +172,130 @@ export function parseHtmlToBlocks(html: string, allowImages = true): ContentBloc
   return blocks.length > 0 ? blocks : [{ type: 'paragraph', text: 'No content available.' }];
 }
 
+// Helper to reliably extract text from elements including CDATA sections
+function getXmlNodeText(el: Element | null): string {
+  if (!el) return '';
+  if (el.textContent && el.textContent.trim()) return el.textContent.trim();
+  let text = '';
+  for (let i = 0; i < el.childNodes.length; i++) {
+    const child = el.childNodes[i];
+    text += child.nodeValue || child.textContent || '';
+  }
+  return text.trim();
+}
+
 // Extract image URLs from HTML
 export function extractImagesFromHtml(html: string): string[] {
   if (!html) return [];
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html');
-  const imgs = doc.querySelectorAll('img');
   const urls: string[] = [];
-  imgs.forEach((img) => {
-    const src = img.getAttribute('src');
-    if (src && !src.startsWith('data:') && !src.includes('tracker') && !src.includes('pixel')) {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html');
+    const imgs = doc.querySelectorAll('img');
+    imgs.forEach((img) => {
+      const src = img.getAttribute('src');
+      if (src && !src.startsWith('data:') && !src.includes('tracker') && !src.includes('pixel')) {
+        urls.push(src);
+      }
+    });
+  } catch {}
+
+  // Regex fallback to guarantee image extraction even from CDATA blocks
+  const regex = /<img[^>]+src=["']([^"']+)["']/gi;
+  let match;
+  while ((match = regex.exec(html)) !== null) {
+    const src = match[1];
+    if (src && !src.startsWith('data:') && !src.includes('tracker') && !src.includes('pixel') && !urls.includes(src)) {
       urls.push(src);
     }
-  });
+  }
+
   return urls;
 }
 
-// Parse RSS 2.0 / Atom XML text
-export function parseFeedXml(xmlString: string, feedUrl: string): { feed: Partial<FeedEntity>; articles: Partial<ArticleEntity>[] } {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlString, 'text/xml');
+// Parse RSS 2.0 / Atom XML text with resilient error recovery
+export function parseFeedXml(
+  xmlString: string,
+  feedUrl: string
+): { feed: Partial<FeedEntity>; articles: Partial<ArticleEntity>[] } {
+  const cleanXml = (xmlString || '').replace(/^\uFEFF/, '').trim();
 
-  // Check for XML parse errors
-  const parseError = doc.querySelector('parsererror');
-  if (parseError) {
-    throw new Error('Invalid RSS/Atom XML response');
+  const parser = new DOMParser();
+
+  let doc: Document = parser.parseFromString(cleanXml, 'text/xml');
+  let parseError = doc.querySelector('parsererror');
+
+  // If text/xml failed due to undeclared entities (e.g. &nbsp;, &copy;), fallback to text/html
+  if (parseError || (!doc.querySelector('item') && !doc.querySelector('entry'))) {
+    const htmlDoc = parser.parseFromString(cleanXml, 'text/html');
+    if (htmlDoc.querySelector('item') || htmlDoc.querySelector('entry')) {
+      doc = htmlDoc;
+      parseError = null;
+    }
   }
 
-  const isAtom = doc.documentElement.tagName.toLowerCase() === 'feed';
-  const isRss = doc.documentElement.tagName.toLowerCase() === 'rss' || doc.querySelector('channel') !== null;
+  const isAtom =
+    doc.documentElement?.tagName?.toLowerCase() === 'feed' ||
+    doc.querySelector('feed > entry') !== null;
+  const isRss =
+    doc.documentElement?.tagName?.toLowerCase() === 'rss' ||
+    doc.querySelector('channel') !== null ||
+    doc.querySelector('item') !== null;
 
   if (isAtom) {
     return parseAtomFeed(doc, feedUrl);
   } else if (isRss) {
     return parseRssFeed(doc, feedUrl);
   } else {
-    // Try RSS anyway
-    return parseRssFeed(doc, feedUrl);
+    // Attempt RSS extraction anyway
+    const rssResult = parseRssFeed(doc, feedUrl);
+    if (rssResult.articles.length > 0) return rssResult;
+
+    // Attempt Atom extraction
+    const atomResult = parseAtomFeed(doc, feedUrl);
+    if (atomResult.articles.length > 0) return atomResult;
+
+    if (parseError) {
+      throw new Error('Unable to parse RSS/Atom XML response');
+    }
+    return rssResult;
   }
 }
 
 function parseRssFeed(doc: Document, feedUrl: string) {
   const channel = doc.querySelector('channel');
-  const feedTitle = channel?.querySelector('title')?.textContent?.trim() || new URL(feedUrl).hostname;
-  const feedDesc = channel?.querySelector('description')?.textContent?.trim() || '';
-  const feedSiteLink = channel?.querySelector('link')?.textContent?.trim() || feedUrl;
+  const channelTitleEl = doc.querySelector('channel > title') || channel?.querySelector('title');
+  let feedTitle = getXmlNodeText(channelTitleEl || null) || new URL(feedUrl).hostname;
+  if (
+    feedTitle.length > 4 &&
+    feedTitle.length % 2 === 0 &&
+    feedTitle.slice(0, feedTitle.length / 2) === feedTitle.slice(feedTitle.length / 2)
+  ) {
+    feedTitle = feedTitle.slice(0, feedTitle.length / 2);
+  }
+  const feedDesc = getXmlNodeText(channel?.querySelector('description') || null);
+  const feedSiteLink = getXmlNodeText(channel?.querySelector('link') || null) || feedUrl;
 
   const items = doc.querySelectorAll('item');
   const articles: Partial<ArticleEntity>[] = [];
 
   items.forEach((item) => {
-    const title = item.querySelector('title')?.textContent?.trim() || 'Untitled Article';
-    const link = item.querySelector('link')?.textContent?.trim() || '';
-    const guid = item.querySelector('guid')?.textContent?.trim() || link || `${title}_${Date.now()}`;
-    const pubDateStr = item.querySelector('pubDate')?.textContent?.trim() || '';
+    const title = getXmlNodeText(item.querySelector('title')) || 'Untitled Article';
+    const link = getXmlNodeText(item.querySelector('link')) || '';
+    const guid = getXmlNodeText(item.querySelector('guid')) || link || `${title}_${Date.now()}`;
+    const pubDateStr = getXmlNodeText(item.querySelector('pubDate')) || '';
     
     // Prefer content:encoded, then content, then description
     let contentHtml = '';
-    const encoded = item.getElementsByTagNameNS('*', 'encoded');
-    if (encoded.length > 0 && encoded[0].textContent) {
-      contentHtml = encoded[0].textContent;
+    const encoded = item.getElementsByTagNameNS ? item.getElementsByTagNameNS('*', 'encoded') : [];
+    if (encoded.length > 0 && encoded[0]) {
+      contentHtml = getXmlNodeText(encoded[0]);
     } else {
       const contentEl = item.querySelector('content');
-      if (contentEl && contentEl.textContent) {
-        contentHtml = contentEl.textContent;
+      if (contentEl) {
+        contentHtml = getXmlNodeText(contentEl);
       } else {
-        contentHtml = item.querySelector('description')?.textContent || '';
+        contentHtml = getXmlNodeText(item.querySelector('description'));
       }
     }
 
@@ -358,6 +416,11 @@ function parseAtomFeed(doc: Document, feedUrl: string) {
 
 export function stripHtmlTags(html: string): string {
   if (!html) return '';
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
+  try {
+    if (typeof DOMParser !== 'undefined') {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      return (doc.body?.textContent || doc.documentElement?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+  } catch {}
+  return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }

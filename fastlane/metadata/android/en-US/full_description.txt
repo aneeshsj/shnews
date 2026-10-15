@@ -1,0 +1,13 @@
+ShNews is a clean, lightweight, private RSS and Atom feed reader for Android.
+
+Built with an uncompromising commitment to reader privacy and offline resilience, ShNews lets you subscribe to any feed, read full articles with rich typography, and retain articles completely offline without accounts, third-party analytics, or tracking cookies.
+
+Key Features:
+* Clean Slate: Start with a clean slate and build your curated subscription collection.
+* Enforced Full Article Publishing: Enforces publishing of complete article bodies and images by default.
+* Unified Article Loading: Seamless "Load Full Article" button to fetch source readability and images on demand.
+* Offline-First Architecture: Articles are saved locally in on-device storage for instant offline reading.
+* OPML Import & Export: Easily import subscriptions from other RSS readers or backup your feeds at any time.
+* Star Protection & Retention: Automatic 5-day retention cleanup routine while permanently preserving your Starred articles.
+* Gestures & Navigation: Swipe smoothly between articles with full gesture support and collapsible sidebar navigation.
+* 100% Free & Open Source: Licensed under GNU GPL v3. Zero ads, zero trackers, and zero accounts.

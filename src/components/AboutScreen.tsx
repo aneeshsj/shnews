@@ -3,43 +3,40 @@ import {
   Info,
   ShieldCheck,
   Code2,
-  Heart,
-  ExternalLink,
   ChevronDown,
   ChevronUp,
   Globe,
-  Terminal,
 } from 'lucide-react';
 
 export const AboutScreen: React.FC = () => {
   const [showLicenseText, setShowLicenseText] = useState(false);
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6 max-w-2xl mx-auto w-full space-y-6">
+    <div className="flex-1 overflow-y-auto px-4 py-6 max-w-2xl mx-auto w-full space-y-6 pb-[calc(120px+env(safe-area-inset-bottom,24px))]">
       {/* Title & Brand */}
       <div>
         <div className="flex items-center gap-2 mb-1">
           <Info className="w-5 h-5 text-[#2F6FDE] dark:text-[#7AA7F5]" />
-          <h2 className="text-xl font-bold tracking-tight text-[#1C1B1F] dark:text-[#E6E1E5]">
+          <h2 className="text-xl font-bold tracking-tight text-[#141413] dark:text-[#FAF9F5]">
             About ShNews
           </h2>
         </div>
         <p className="text-xs text-[#79747E] dark:text-[#938F99]">
-          Version 0.1 · Simple, Private, Open-Source Android RSS Reader
+          Version 1.0 · Simple, Private, Open-Source RSS Reader
         </p>
       </div>
 
-      {/* Paragraph 1: The App and GPL v3 per FR6 */}
-      <section className="bg-white dark:bg-[#2F2F2D] border border-[#E8E6DF] dark:border-[#3D3D3A] rounded-[16px] p-5 space-y-3">
+      {/* Paragraph 1: The App and GPL v3 */}
+      <section className="bg-white dark:bg-[#30302E] border border-[#E8E6DC] dark:border-[#3F3E3A] rounded-[20px] p-5 space-y-3 shadow-xs">
         <div className="flex items-center gap-2 text-[#2F6FDE] dark:text-[#7AA7F5]">
           <ShieldCheck className="w-4 h-4" />
-          <h3 className="text-sm font-bold text-[#1C1B1F] dark:text-[#E6E1E5]">
+          <h3 className="text-sm font-bold text-[#141413] dark:text-[#FAF9F5]">
             Open-Source & GNU GPL v3
           </h3>
         </div>
 
-        <p className="text-xs text-[#1C1B1F]/90 dark:text-[#E6E1E5]/90 leading-relaxed">
-          ShNews is a simple, private, open-source RSS reader for Android distributed under the{' '}
+        <p className="text-xs text-[#141413]/90 dark:text-[#FAF9F5]/90 leading-relaxed">
+          ShNews is a simple, private, open-source RSS reader distributed under the{' '}
           <strong>GNU General Public License v3.0 (GPLv3)</strong>. Designed with pure focus on
           speed, reader privacy, and offline sovereignty, ShNews enables you to add any number of RSS
           or Atom feeds and read full articles inside the app without accounts, tracking analytics, or
@@ -48,16 +45,16 @@ export const AboutScreen: React.FC = () => {
         </p>
       </section>
 
-      {/* Section 2: Why it matters per FR6 */}
-      <section className="bg-white dark:bg-[#2F2F2D] border border-[#E8E6DF] dark:border-[#3D3D3A] rounded-[16px] p-5 space-y-4">
+      {/* Section 2: Why it matters */}
+      <section className="bg-white dark:bg-[#30302E] border border-[#E8E6DC] dark:border-[#3F3E3A] rounded-[20px] p-5 space-y-4 shadow-xs">
         <div className="flex items-center gap-2 text-[#2F6FDE] dark:text-[#7AA7F5]">
           <Globe className="w-4 h-4" />
-          <h3 className="text-sm font-bold text-[#1C1B1F] dark:text-[#E6E1E5]">
+          <h3 className="text-sm font-bold text-[#141413] dark:text-[#FAF9F5]">
             Why It Matters
           </h3>
         </div>
 
-        <div className="space-y-3 text-xs text-[#1C1B1F]/90 dark:text-[#E6E1E5]/90 leading-relaxed">
+        <div className="space-y-3 text-xs text-[#141413]/90 dark:text-[#FAF9F5]/90 leading-relaxed">
           <p>
             How you receive your daily news defines your worldview. Over the past two decades,
             monopolistic social networks and proprietary aggregators converted the open web into
@@ -81,7 +78,7 @@ export const AboutScreen: React.FC = () => {
             garden.
           </p>
 
-          {/* Call to Action per FR6 */}
+          {/* Call to Action */}
           <div className="p-3.5 rounded-xl bg-[#2F6FDE]/10 dark:bg-[#7AA7F5]/15 border border-[#2F6FDE]/20 text-[#2F6FDE] dark:text-[#7AA7F5] font-medium space-y-1">
             <span className="font-bold block">Take Action:</span>
             <span>
@@ -93,11 +90,11 @@ export const AboutScreen: React.FC = () => {
       </section>
 
       {/* Section 3: Technical Specifications & GPL License Details */}
-      <section className="bg-white dark:bg-[#2F2F2D] border border-[#E8E6DF] dark:border-[#3D3D3A] rounded-[16px] p-5 space-y-3">
+      <section className="bg-white dark:bg-[#30302E] border border-[#E8E6DC] dark:border-[#3F3E3A] rounded-[20px] p-5 space-y-3 shadow-xs">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Code2 className="w-4 h-4 text-[#79747E] dark:text-[#938F99]" />
-            <h3 className="text-sm font-bold text-[#1C1B1F] dark:text-[#E6E1E5]">
+            <h3 className="text-sm font-bold text-[#141413] dark:text-[#FAF9F5]">
               License & Architectural Compliance
             </h3>
           </div>
@@ -111,16 +108,16 @@ export const AboutScreen: React.FC = () => {
         </div>
 
         <ul className="text-xs text-[#79747E] dark:text-[#938F99] space-y-1.5">
-          <li>• <strong>Architecture:</strong> Android Jetpack Compose · Room Database · StateFlow</li>
+          <li>• <strong>Design System:</strong> MM Synergy Cross Platform Design System</li>
           <li>• <strong>Typography:</strong> Playpen Sans (Open Font License)</li>
-          <li>• <strong>Color Tokens:</strong> Warm neutral (#FAF9F5 light / #262624 dark), Primary blue (#2F6FDE / #7AA7F5)</li>
-          <li>• <strong>Permissions:</strong> INTERNET only (zero background location, zero contacts, zero telemetry)</li>
-          <li>• <strong>Package:</strong> org.shnews.app</li>
+          <li>• <strong>Color Tokens:</strong> Warm neutral (#FAF9F5 canvas / #262624 dark), Primary blue (#2F6FDE / #7AA7F5)</li>
+          <li>• <strong>Storage:</strong> Local on-device IndexedDB with 0 cloud dependencies</li>
+          <li>• <strong>Permissions:</strong> Network access for RSS syndication only</li>
         </ul>
 
         {showLicenseText && (
-          <div className="mt-3 p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[#E8E6DF] dark:border-[#3D3D3A] text-[11px] font-mono leading-relaxed max-h-52 overflow-y-auto text-[#79747E] dark:text-[#938F99]">
-            <p className="font-bold text-[#1C1B1F] dark:text-[#E6E1E5] mb-2">
+          <div className="mt-3 p-3.5 rounded-xl bg-black/5 dark:bg-white/5 border border-[#E8E6DC] dark:border-[#3F3E3A] text-[11px] font-mono leading-relaxed max-h-52 overflow-y-auto text-[#79747E] dark:text-[#938F99]">
+            <p className="font-bold text-[#141413] dark:text-[#FAF9F5] mb-2">
               GNU GENERAL PUBLIC LICENSE, Version 3, 29 June 2007
             </p>
             <p className="mb-2">

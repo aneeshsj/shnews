@@ -10,7 +10,9 @@ export function parseOpml(xmlText: string): OpmlFeed[] {
   const doc = parser.parseFromString(xmlText, 'text/xml');
   const feeds: OpmlFeed[] = [];
 
-  const outlines = doc.querySelectorAll('outline');
+  const outlines = doc.getElementsByTagName
+    ? Array.from(doc.getElementsByTagName('outline'))
+    : Array.from(doc.querySelectorAll('outline'));
   outlines.forEach((outline) => {
     const xmlUrl = outline.getAttribute('xmlUrl') || outline.getAttribute('xmlurl');
     if (xmlUrl) {

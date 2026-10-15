@@ -9,19 +9,23 @@
 :root {
   --app-bg: #FAF9F5;
   --app-card: #FFFFFF;
-  --app-border: #E8E6DF;
+  --app-border: #E8E6DC;
   --app-primary: #2F6FDE;
-  --app-text: #1C1B1F;
+  --app-text: #141413;
   --app-text-muted: #79747E;
+  --app-green: #2E7D4F;
+  --app-teal: #0F8B8D;
 }
 
 .dark {
   --app-bg: #262624;
-  --app-card: #2F2F2D;
-  --app-border: #3D3D3A;
+  --app-card: #30302E;
+  --app-border: #3F3E3A;
   --app-primary: #7AA7F5;
-  --app-text: #E6E1E5;
+  --app-text: #FAF9F5;
   --app-text-muted: #938F99;
+  --app-green: #6DC08D;
+  --app-teal: #5CC7C9;
 }
 
 body {
@@ -31,6 +35,10 @@ body {
   overflow-x: hidden;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 /* Custom smooth scrollbar for content areas */

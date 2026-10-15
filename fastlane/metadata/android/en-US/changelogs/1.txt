@@ -1,0 +1,8 @@
+Initial release v1.0.0:
+- Open-source, private, offline RSS and Atom feed reader
+- Clean slate initial state with manual feed URL entry and OPML import
+- Enforced full article publishing and image loading by default
+- One-tap "Load Full Article" unified reader view
+- Automatic 5-day retention cleanup with permanent Star protection
+- Full sidebar navigation drawer (All Articles, Starred, Feeds, Settings)
+- GNU GPL v3 licensed with zero tracking, zero ads, and zero telemetry

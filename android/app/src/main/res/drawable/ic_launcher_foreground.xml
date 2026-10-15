@@ -4,13 +4,22 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Broadcast Dot -->
     <path
-        android:fillColor="#7AA7F5"
-        android:pathData="M54,28 C68,28 80,40 80,54 C80,68 68,80 54,80 C40,80 28,68 28,54 C28,40 40,28 54,28 Z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M 43 71 m -5.5, 0 a 5.5,5.5 0 1,0 11,0 a 5.5,5.5 0 1,0 -11,0" />
+    <!-- Inner Arc -->
     <path
-        android:fillColor="#2B3F63"
-        android:pathData="M54,34 C65,34 74,43 74,54 C74,65 65,74 54,74 C34,74 34,65 34,54 C34,43 43,34 54,34 Z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M 40,54 A 22,22 0 0,1 62,76" />
+    <!-- Outer Arc -->
     <path
-        android:fillColor="#7AA7F5"
-        android:pathData="M54,38 C38,54 42,70 54,70 C66,70 70,54 54,38 Z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M 40,36 A 40,40 0 0,1 80,76" />
 </vector>
